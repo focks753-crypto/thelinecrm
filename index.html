@@ -1900,7 +1900,7 @@ function openCal(){
   let cy=new Date().getFullYear(),cm=new Date().getMonth();
   function draw(){
     const cont=document.getElementById('cal-cont');cont.innerHTML='';
-    const bg=cont.appendChild(el('div','calbg'));bg.onclick=e=>{if(e.target===bg)cont.innerHTML='';};
+    const bg=cont.appendChild(el('div','calbg'));bg.addEventListener('pointerdown',e=>{bg.__dnSelf=(e.target===bg);});bg.onclick=e=>{if(e.target===bg&&bg.__dnSelf)cont.innerHTML='';};
     const box=bg.appendChild(el('div','calbox'));
     const nav=box.appendChild(el('div','calnav'));
     nav.appendChild(mk('button','calarr','◀')).onclick=()=>{cm--;if(cm<0){cm=11;cy--;}draw();};
@@ -2462,7 +2462,8 @@ function openMobMemberDetail(mbId){
   const box=ov.appendChild(document.createElement('div'));
   box.style.cssText='background:#111318;width:100%;max-height:90vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px;animation:pcPageFadeIn .28s cubic-bezier(.22,1,.36,1) forwards;';
   const close=()=>{if(document.body.contains(ov))document.body.removeChild(ov);};
-  ov.onclick=e=>{if(e.target===ov)close();};
+  ov.addEventListener('pointerdown',e=>{ov.__dnSelf=(e.target===ov);});
+  ov.onclick=e=>{if(e.target===ov&&ov.__dnSelf)close();};
   renderMbDetailModal(box,close,mbId);
 }
 
@@ -2969,7 +2970,8 @@ function showConfirm(msg,onOk,onCancel){
   function close(){document.body.removeChild(ov);}
   cancelBtn.onclick=()=>{close();if(onCancel)onCancel();};
   okBtn.onclick=()=>{close();onOk();};
-  ov.onclick=(e)=>{if(e.target===ov){close();if(onCancel)onCancel();}};
+  ov.addEventListener('pointerdown',e=>{ov.__dnSelf=(e.target===ov);});
+  ov.onclick=(e)=>{if(e.target===ov&&ov.__dnSelf){close();if(onCancel)onCancel();}};
   document.body.appendChild(ov);
   okBtn.focus();
 }
@@ -3882,7 +3884,8 @@ function showSheet(builder){
   const sc=document.getElementById('sr');sc.innerHTML='';
   const ov=sc.appendChild(el('div','overlay'));const sheet=ov.appendChild(el('div','sheet'));
   function close(){sc.innerHTML='';}
-  ov.onclick=e=>{if(e.target===ov)close();};
+  ov.addEventListener('pointerdown',e=>{ov.__dnSelf=(e.target===ov);});
+  ov.onclick=e=>{if(e.target===ov&&ov.__dnSelf)close();};
   builder(sheet,close);
 }
 
@@ -4799,7 +4802,8 @@ function pcModal(builder,opts){
   ov.appendChild(box);
   document.body.appendChild(ov);
   const close=()=>{if(document.body.contains(ov))document.body.removeChild(ov);};
-  ov.onclick=e=>{if(e.target===ov)close();};
+  ov.addEventListener('pointerdown',e=>{ov.__dnSelf=(e.target===ov);});
+  ov.onclick=e=>{if(e.target===ov&&ov.__dnSelf)close();};
   const xBtn=box.appendChild(document.createElement('button'));
   xBtn.className='pcm-close';xBtn.textContent='×';xBtn.onclick=close;
   builder(box,close);
@@ -5362,7 +5366,8 @@ function openPcPayment(mbId,parentBox,parentClose){
   wrap.style.cssText='display:flex;flex-direction:'+(isMob?'column':'row')+';width:'+(isMob?'100%':'94vw')+';max-width:1200px;height:'+(isMob?'92vh':'82vh')+';background:#111318;border:1px solid #1e2026;border-radius:'+(isMob?'20px 20px 0 0':'16px')+';overflow:hidden;position:relative;';
   ov.appendChild(wrap);document.body.appendChild(ov);
   const closePayModal=()=>{if(document.body.contains(ov))document.body.removeChild(ov);};
-  ov.onclick=e=>{if(e.target===ov)closePayModal();};
+  ov.addEventListener('pointerdown',e=>{ov.__dnSelf=(e.target===ov);});
+  ov.onclick=e=>{if(e.target===ov&&ov.__dnSelf)closePayModal();};
 
   // X버튼
   const xBtn=wrap.appendChild(document.createElement('button'));
