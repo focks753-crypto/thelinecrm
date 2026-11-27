@@ -1199,6 +1199,10 @@ function getMemberWarn(mb){return(mb.plans||[]).some(p=>getPlanRemain(p)>0&&getP
 
 // 권한: 로그인한 사람이 관리자 role인지
 function isAdminUser(){if(!curUser)return false;const tr=trainers.find(t=>t.id===curUser);return tr&&tr.role==='관리자';}
+// 권한 잠금: 비관리자 트레이너로 로그인 시 본인 trainerId로 고정(매출·회원목록·스케줄을 본인 것만 보게 함). 관리자/미로그인은 '' (제한 없음)
+function lockedTr(){return (curUser&&!isAdminUser())?curUser:'';}
+// 환불/양도 내역 가시성: 잠금 시 해당 트레이너 회원의 건만 노출(refund엔 trainerId가 없어 회원으로 매핑)
+function refundVisibleFor(r){const lk=lockedTr();if(!lk)return true;const mb=members.find(m=>m.id===r.memberId);return !!(mb&&mb.trainerId===lk);}
 // ── 푸시 알림(FCM): 관리자 로그인 시 알림 권한+토큰 등록(og10_push). 상담 연락일 알림 발송용 ──
 const _PUSH_VAPID='BMqrSQ3vKOV_T-CagtZrxXcRfsaBvz5J8-046WLNirDzMeNQHXm2vrg86OWFm6Fvte91a2PB_zLpJ1vHdcI6bfo';
 async function initPushForAdmin(gesture,autoPrompt){
@@ -2353,6 +2357,9 @@ function renderMem(){
   
   // 트레이너 필터
   if(!window._mobMemTr)window._mobMemTr='';
+  const _lockTr=lockedTr();
+  if(_lockTr){window._mobMemTr=_lockTr;}
+  else{
   const trRow=memContent.appendChild(document.createElement('div'));
   trRow.style.cssText='display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px;';
   [{id:'',name:'전체'},...trainers].forEach(tr=>{
@@ -2362,6 +2369,7 @@ function renderMem(){
     btn.style.cssText='padding:5px 12px;border-radius:8px;border:1px solid '+(isOn?'#818cf8':'#1e2026')+';background:'+(isOn?'rgba(129,140,248,.15)':'transparent')+';color:'+(isOn?'#818cf8':'#6b7494')+';font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0;';
     btn.onclick=()=>{window._mobMemTr=tr.id||'';renderMem();};
   });
+  }
 
   // 상태 필터 버튼
   let mobMemFilter=window._mobMemFilter||'all';
@@ -3370,6 +3378,7 @@ function computeSales(){
 
 function renderSales(){
   const ct=document.getElementById('pg-sal').querySelector('.pad');ct.innerHTML='';initSalDates();
+  const _lockSal=lockedTr();if(_lockSal)salTrainer=_lockSal;
   // ── 서브탭 ──
   const stabs=ct.appendChild(el('div','sal-sub-tabs'));
   [['sales','매출내역'],['bypkg','상품별'],['bypay','결제수단별'],['sessions','세션로그'],['refund','환불내역']].forEach(([v,l])=>{
@@ -3403,10 +3412,12 @@ function renderSales(){
   dr.appendChild(mk('span','','~')).style.cssText='color:#555;flex-shrink:0;font-size:13px;';
   const sd2=dr.appendChild(el('input'));sd2.type='date';sd2.value=salEndDate;sd2.onchange=e=>salEndDate=e.target.value;
   const fr2=fil.appendChild(el('div','sal-row'));
-  const trsel=fr2.appendChild(el('select'));
-  const to=trsel.appendChild(document.createElement('option'));to.textContent='전체 트레이너';to.value='';
-  trainers.forEach(t=>{const o=trsel.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===salTrainer)o.selected=true;});
-  trsel.onchange=e=>salTrainer=e.target.value;
+  if(!_lockSal){
+    const trsel=fr2.appendChild(el('select'));
+    const to=trsel.appendChild(document.createElement('option'));to.textContent='전체 트레이너';to.value='';
+    trainers.forEach(t=>{const o=trsel.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===salTrainer)o.selected=true;});
+    trsel.onchange=e=>salTrainer=e.target.value;
+  }
   const srch=fr2.appendChild(el('input'));srch.type='text';srch.placeholder='회원명';srch.value=salSearch||'';srch.oninput=e=>salSearch=e.target.value;
   const qBtn=fil.appendChild(mk('button','','조회'));qBtn.style.cssText='width:100%;padding:11px;border-radius:9px;border:none;background:#fff;color:#000;font-size:14px;font-weight:700;cursor:pointer;';qBtn.onclick=renderSales;
   // ── 데이터 계산 ──
@@ -3689,8 +3700,9 @@ function renderSales(){
 
 // ── 모바일 환불내역 탭 ──
 function renderMobRefundHist(ct){
-  ct.appendChild(mk('div','',refunds.length+'건의 환불/양도 내역')).style.cssText='font-size:12px;color:var(--t3);margin-bottom:12px;';
-  if(!refunds.length){ct.appendChild(mk('div','sal-empty','환불/양도 내역이 없습니다.'));return;}
+  const _refList=refunds.filter(refundVisibleFor);
+  ct.appendChild(mk('div','',_refList.length+'건의 환불/양도 내역')).style.cssText='font-size:12px;color:var(--t3);margin-bottom:12px;';
+  if(!_refList.length){ct.appendChild(mk('div','sal-empty','환불/양도 내역이 없습니다.'));return;}
   // 정렬 컨트롤
   const sortRow=ct.appendChild(el('div',''));
   sortRow.style.cssText='display:flex;gap:6px;align-items:center;margin-bottom:10px;';
@@ -3701,7 +3713,7 @@ function renderMobRefundHist(ct){
     btn.onclick=()=>{mobRefSortDir=mobRefSortCol===col?-mobRefSortDir:-1;mobRefSortCol=col;renderSales();};
   });
   // 정렬 적용
-  const sortedRefunds=[...refunds].sort((a,b)=>{
+  const sortedRefunds=[..._refList].sort((a,b)=>{
     const col=mobRefSortCol,dir=mobRefSortDir;
     if(col==='refundAmount')return dir*((a.refundAmount||0)-(b.refundAmount||0));
     if(col==='memberName')return dir*(a.memberName||'').localeCompare(b.memberName||'','ko');
@@ -3711,7 +3723,7 @@ function renderMobRefundHist(ct){
     if(typeof XLSX==='undefined'){alert('잠시 후 다시 시도해주세요.');return;}
     const wb=XLSX.utils.book_new();
     const wsData=[['TheLine CRM - 환불/양도 내역'],['처리일','유형','회원','연락처','이용권','결제금액','사용횟수','잔여횟수','환불금액','메모']];
-    refunds.forEach(r=>wsData.push([r.processedDate||'-',r.type==='refund'?'환불':'양도',r.memberName,r.phone||'',r.planName||'',r.paidAmount||0,r.usedSessions,r.remainSessions,r.refundAmount||0,r.memo||'']));
+    _refList.forEach(r=>wsData.push([r.processedDate||'-',r.type==='refund'?'환불':'양도',r.memberName,r.phone||'',r.planName||'',r.paidAmount||0,r.usedSessions,r.remainSessions,r.refundAmount||0,r.memo||'']));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(wsData),'환불내역');
     XLSX.writeFile(wb,'환불내역.xlsx');
   };
@@ -3876,7 +3888,7 @@ function openLogin(cb){
     sbi.onkeydown=e=>{if(e.key==='Enter')doLogin();};
     sheet.appendChild(mk('div','login-hint','로그인 정보는 이 기기에 자동으로 저장됩니다'));
     const btns=sheet.appendChild(el('div','shbtns'));btns.appendChild(mk('button','shno','취소')).onclick=close;btns.appendChild(mk('button','shok','로그인')).onclick=doLogin;
-    function doLogin(){if(!selId){alert('이름을 선택해주세요.');return;}const tr=trainers.find(t=>t.id===selId);if(!tr)return;if(sbi.value.trim()!==tr.saban){alert('사번이 올바르지 않습니다.');return;}curUser=selId;sv('og10_cu',curUser);close();updChip();renderTimes();try{initPushForAdmin(true);}catch(e){}if(cb)cb();}
+    function doLogin(){if(!selId){alert('이름을 선택해주세요.');return;}const tr=trainers.find(t=>t.id===selId);if(!tr)return;if(sbi.value.trim()!==tr.saban){alert('사번이 올바르지 않습니다.');return;}curUser=selId;sv('og10_cu',curUser);close();updChip();try{renderMobNav();}catch(e){}if(lockedTr()&&mobActivePage==='home'){switchMobPage('sch');}else{renderTimes();}try{initPushForAdmin(true);}catch(e){}if(cb)cb();}
   });
 }
 
@@ -4017,7 +4029,7 @@ function dlSalesCSV(rows,total){
 
 // ── 모바일 사이드바 ───────────────────────────────────────────────────────
 const MOB_NAV = [
-  {id:'home', label:'홈'},
+  {id:'home', label:'홈', trHide:true},
   {id:'sch', label:'스케줄'},
   {id:'mem', label:'고객관리'},
   {id:'sal', label:'매출관리'},
@@ -4058,6 +4070,7 @@ function renderMobNav(){
   if(!nav)return; nav.innerHTML='';
   MOB_NAV.forEach(item=>{
     if(item.adminOnly&&!isAdminUser())return;
+    if(item.trHide&&lockedTr())return; // 로그인한 비관리자 트레이너에게는 숨김
     const isOn=mobActivePage===item.id;
     const btn=nav.appendChild(document.createElement('div'));
     btn.style.cssText='display:flex;align-items:center;gap:12px;padding:14px 20px;cursor:pointer;border-left:3px solid '+(isOn?'#818cf8':'transparent')+';background:'+(isOn?'rgba(129,140,248,.1)':'transparent')+';font-size:15px;color:'+(isOn?'#e2e8f0':'#6b7494')+';font-weight:'+(isOn?'700':'400')+';transition:all .15s;';
@@ -4073,6 +4086,8 @@ function renderMobNav(){
 }
 
 function switchMobPage(id){
+  // 로그인한 비관리자 트레이너는 홈 대시보드(센터 전체 매출) 접근 불가 → 스케줄로 (미로그인/관리자는 그대로)
+  if(lockedTr()&&id==='home')id='sch';
   mobActivePage=id;
   document.querySelectorAll('.pg').forEach(el=>el.classList.remove('show'));
   // 스케줄 페이지의 일/월 뷰 초기화
@@ -4159,7 +4174,9 @@ function renderMobCal(container){
     const dn=cell.appendChild(document.createElement('div'));
     dn.style.cssText='font-size:12px;font-weight:'+(isT?'800':'400')+';color:'+(isT?'#818cf8':'#8892aa')+';margin-bottom:2px;';
     dn.textContent=d;
-    slots.filter(s=>s.date===ds).slice(0,2).forEach(s=>{
+    const _isAdm=isAdminUser();
+    const _daySlots=slots.filter(s=>s.date===ds&&(_isAdm||!curUser||s.trainerId===curUser));
+    _daySlots.slice(0,2).forEach(s=>{
       const tr2=trainers.find(t=>t.id===s.trainerId);const mb=s.memberId?members.find(m=>m.id===s.memberId):null;
       const col=tr2?getTrainerColor(tr2):{bg:'#1e2026',text:'#8892aa',dot:'#8892aa'};
       const ev=cell.appendChild(document.createElement('div'));
@@ -4167,10 +4184,10 @@ function renderMobCal(container){
       ev.textContent=s.time.slice(0,5)+' '+(mb?mb.name:(s.memo||''));
       ev.onclick=e=>{e.stopPropagation();openSlotDetail(s.id);};
     });
-    if(slots.filter(s=>s.date===ds).length>2){
+    if(_daySlots.length>2){
       const more=cell.appendChild(document.createElement('div'));
       more.style.cssText='font-size:9px;color:#3a3f58;';
-      more.textContent='+'+(slots.filter(s=>s.date===ds).length-2)+'개';
+      more.textContent='+'+(_daySlots.length-2)+'개';
     }
     cell.onclick=()=>openAddSheet_mobile(ds);
   }
@@ -4234,6 +4251,7 @@ function openAddSheet_mobile(dateStr){
 let mobHomePgEl = null;
 
 function renderMobHome(){
+  if(lockedTr()){switchMobPage('sch');return;}
   let hp = document.getElementById('mob-home-pg');
   if(!hp){
     hp = document.createElement('div');
@@ -4459,7 +4477,7 @@ let pcV='home';let pcSV='';let pcCustKw='';
 let pcSalStart='';let pcSalEnd='';let pcSalTr='';
 let pcCalY=new Date().getFullYear();let pcCalM=new Date().getMonth();
 const PC_NAV=[
-  {id:'home',label:'홈',icon:''},
+  {id:'home',label:'홈',icon:'',trHide:true},
   {id:'customers',label:'고객관리',icon:'',subs:[{id:'members',label:'고객 관리'},{id:'consult',label:'상담 관리'},{id:'consult_hist',label:'상담 내역'},{id:'noweek',label:'주간미수업'},{id:'nextweek',label:'차주미수업'}]},
   {id:'sales',label:'매출관리',icon:'',subs:[{id:'all',label:'매출내역'},{id:'bypkg',label:'상품별내역'},{id:'bypay',label:'결제수단별'},{id:'sessions',label:'세션로그'},{id:'refund',label:'환불내역'}]},
   {id:'groupclass',label:'그룹수업',icon:'',subs:[{id:'month',label:'월간 현황'},{id:'billing',label:'청구 관리'},{id:'config',label:'수업 설정'},{id:'members',label:'회원 현황'}]},
@@ -4476,6 +4494,7 @@ function initPcNav(){
     nav._built=true;
     PC_NAV.forEach(item=>{
       if(item.adminOnly&&!isAdminUser())return;
+      if(item.trHide&&lockedTr())return; // 로그인한 비관리자 트레이너에게는 숨김(미로그인/관리자는 노출)
       const el=nav.appendChild(_mk('div','pc-nav-item'));
       el.dataset.id=item.id;
       el.innerHTML=(item.icon?'<span class="ni">'+item.icon+'</span>':'')+item.label+(item.subs?'<span class="pc-nav-chevron">▾</span>':'');
@@ -4535,6 +4554,8 @@ function renderPcContent(){
   const stbar=document.getElementById('pc-subtabbar');if(!ct)return;ct.innerHTML='';if(acts)acts.innerHTML='';if(stbar){stbar.innerHTML='';stbar.style.display='none';}
   ct.classList.remove('pc-content-anim');void ct.offsetHeight;ct.classList.add('pc-content-anim');
   updatePcUser();
+  // 로그인한 비관리자 트레이너는 홈 대시보드(센터 전체 매출·회원)에 접근 불가 → 본인 캘린더로 (미로그인/관리자는 그대로)
+  if(lockedTr()&&pcV==='home'){pcV='calendar';if(typeof initPcNav==='function')initPcNav();}
   const nav=PC_NAV.find(n=>n.id===pcV);
   if(ttl)ttl.textContent=nav?nav.label:'홈';
   if(pcV==='home')renderPcHome(ct,acts);
@@ -4956,6 +4977,7 @@ function renderPcCust(ct,acts){
   }
 
   // 트레이너 기준으로 baseList 구성 (서브탭 카운트도 이 기준으로)
+  const _lockCust=lockedTr();if(_lockCust)custTr=_lockCust;
   const baseList=custTr?members.filter(m=>m.trainerId===custTr):members;
   const noWeekAll=getWeekNoSesMembers();
   const noWeekList2=custTr?noWeekAll.filter(m=>m.trainerId===custTr):noWeekAll;
@@ -4996,9 +5018,11 @@ function renderPcCust(ct,acts){
   if(custType&&custType!=='all')list=list.filter(m=>pcMbMatchType(m,custType));
 
   const fb=ct.appendChild(Object.assign(document.createElement('div'),{className:'pc-fbar'}));
-  const trSel=fb.appendChild(document.createElement('select'));trSel.className='pcm-select';trSel.style.cssText='width:130px;padding:9px 12px;';
-  [{id:'',name:'전체 트레이너'},...trainers].forEach(tr=>{const o=trSel.appendChild(document.createElement('option'));o.value=tr.id||'';o.textContent=tr.name;if((tr.id||'')===custTr)o.selected=true;});
-  trSel.onchange=e=>{custTr=e.target.value;pcDetailMbId=null;renderPcContent();};
+  if(!_lockCust){
+    const trSel=fb.appendChild(document.createElement('select'));trSel.className='pcm-select';trSel.style.cssText='width:130px;padding:9px 12px;';
+    [{id:'',name:'전체 트레이너'},...trainers].forEach(tr=>{const o=trSel.appendChild(document.createElement('option'));o.value=tr.id||'';o.textContent=tr.name;if((tr.id||'')===custTr)o.selected=true;});
+    trSel.onchange=e=>{custTr=e.target.value;pcDetailMbId=null;renderPcContent();};
+  }
   const si=fb.appendChild(document.createElement('input'));si.className='pcm-input';si.style.cssText='width:200px;padding:9px 12px;font-size:13px;';
   si.placeholder='이름 또는 연락처...';si.value=pcCustKw;
   si.oninput=e=>pcCustKw=e.target.value;si.onkeydown=e=>{if(e.key==='Enter')renderPcContent();};
@@ -5766,6 +5790,7 @@ function openPcPayment(mbId,parentBox,parentClose){
 
 // ── PC 세션로그 ─────────────────────────────────────────────────────────
 function renderPcSessions(ct,acts){
+  const _lockSes=lockedTr();if(_lockSes)pcSalTr=_lockSes;
   if(!pcSalStart){const n=new Date();pcSalStart=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-01';const l=new Date(n.getFullYear(),n.getMonth()+1,0);pcSalEnd=l.getFullYear()+'-'+String(l.getMonth()+1).padStart(2,'0')+'-'+String(l.getDate()).padStart(2,'0');}
   const sd=new Date(pcSalStart),ed=new Date(pcSalEnd);ed.setHours(23,59,59);
   function fmtD(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -5778,10 +5803,12 @@ function renderPcSessions(ct,acts){
   const d1=fb.appendChild(document.createElement('input'));d1.type='date';d1.value=pcSalStart;d1.className='pcm-input';d1.style.cssText='width:150px;padding:9px 12px;font-size:13px;';d1.onchange=e=>pcSalStart=e.target.value;
   fb.appendChild(Object.assign(document.createElement('span'),{textContent:'~'})).style.color='#3a3f58';
   const d2=fb.appendChild(document.createElement('input'));d2.type='date';d2.value=pcSalEnd;d2.className='pcm-input';d2.style.cssText='width:150px;padding:9px 12px;font-size:13px;';d2.onchange=e=>pcSalEnd=e.target.value;
-  const trs=fb.appendChild(document.createElement('select'));trs.className='pcm-select';trs.style.cssText='width:120px;padding:9px 12px;';
-  trs.appendChild(Object.assign(document.createElement('option'),{value:'',textContent:'전체 트레이너'}));
-  trainers.forEach(t=>{const o=trs.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===pcSalTr)o.selected=true;});
-  trs.onchange=e=>pcSalTr=e.target.value;
+  if(!_lockSes){
+    const trs=fb.appendChild(document.createElement('select'));trs.className='pcm-select';trs.style.cssText='width:120px;padding:9px 12px;';
+    trs.appendChild(Object.assign(document.createElement('option'),{value:'',textContent:'전체 트레이너'}));
+    trainers.forEach(t=>{const o=trs.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===pcSalTr)o.selected=true;});
+    trs.onchange=e=>pcSalTr=e.target.value;
+  }
   const typeSel=fb.appendChild(document.createElement('select'));typeSel.className='pcm-select';typeSel.style.cssText='width:110px;padding:9px 12px;';
   [{v:'',l:'전체 유형'},{v:'pt',l:'PT 수업'},{v:'OT',l:'OT'},{v:'상담',l:'상담'},{v:'기타',l:'기타'}].forEach(({v,l})=>{
     const o=typeSel.appendChild(document.createElement('option'));o.value=v;o.textContent=l;if(v===pcSesType)o.selected=true;
@@ -5907,7 +5934,9 @@ function renderPcCal(ct,acts){
     const cell=grid.appendChild(Object.assign(document.createElement('div'),{className:'pc-cal-cell'+(isT?' tod':'')}));
     cell.appendChild(Object.assign(document.createElement('div'),{className:'pc-cal-num',textContent:''+d}));
     const ds=pcCalY+'-'+String(pcCalM+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    slots.filter(s=>s.date===ds).sort((a,b)=>a.time.localeCompare(b.time)).slice(0,3).forEach(s=>{
+    const _isAdmC=isAdminUser();
+    const _dayS=slots.filter(s=>s.date===ds&&(_isAdmC||!curUser||s.trainerId===curUser)).sort((a,b)=>a.time.localeCompare(b.time));
+    _dayS.slice(0,3).forEach(s=>{
       const tr2=trainers.find(t=>t.id===s.trainerId);if(!tr2)return;
       const mb=s.memberId?members.find(m=>m.id===s.memberId):null;const col=getTrainerColor(tr2);
       const ev=cell.appendChild(Object.assign(document.createElement('div'),{className:'pc-cal-ev'}));ev.style.cssText='background:'+col.bg+';color:'+col.text+';';
@@ -5916,7 +5945,7 @@ function renderPcCal(ct,acts){
       ev.textContent=s.time.slice(0,5)+' '+(mb?mb.name:s.memo||tr2.name)+(usedC!==null?' '+usedC+'/'+sessC:'');
       ev.onclick=e=>{e.stopPropagation();openPcSlotDetail(s.id);};
     });
-    const all=slots.filter(s=>s.date===ds).length;if(all>3){const m=cell.appendChild(Object.assign(document.createElement('div'),{}));m.style.cssText='font-size:9px;color:#6496ff;margin-top:1px;cursor:pointer;font-weight:600;';m.textContent='+'+(all-3)+'개 더';m.onclick=e=>{e.stopPropagation();openPcDayView(ds);};}
+    const all=_dayS.length;if(all>3){const m=cell.appendChild(Object.assign(document.createElement('div'),{}));m.style.cssText='font-size:9px;color:#6496ff;margin-top:1px;cursor:pointer;font-weight:600;';m.textContent='+'+(all-3)+'개 더';m.onclick=e=>{e.stopPropagation();openPcDayView(ds);};}
     cell.onclick=()=>openPcDayView(ds);
   }
 }
@@ -5933,6 +5962,7 @@ function makeSortThs(hr,hdrs,keys,curCol,curDir,onChange){
   });
 }
 function renderPcSales(ct,acts){
+  const _lockPcSal=lockedTr();if(_lockPcSal)pcSalTr=_lockPcSal;
   // ─ 서브탭 → topbar 아래 고정 영역에 렌더 ──────────────────────────────
   const stbar=document.getElementById('pc-subtabbar');
   if(stbar){
@@ -5953,9 +5983,11 @@ function renderPcSales(ct,acts){
   const d1=fb.appendChild(document.createElement('input'));d1.type='date';d1.value=pcSalStart;d1.className='pcm-input';d1.style.cssText='width:160px;padding:9px 12px;font-size:13px;';d1.onchange=e=>pcSalStart=e.target.value;
   fb.appendChild(Object.assign(document.createElement('span'),{textContent:'~'})).style.color='#3a3f58';
   const d2=fb.appendChild(document.createElement('input'));d2.type='date';d2.value=pcSalEnd;d2.className='pcm-input';d2.style.cssText='width:160px;padding:9px 12px;font-size:13px;';d2.onchange=e=>pcSalEnd=e.target.value;
-  const trs=fb.appendChild(document.createElement('select'));trs.className='pcm-select';trs.style.cssText='width:130px;padding:9px 12px;';
-  trs.appendChild(Object.assign(document.createElement('option'),{value:'',textContent:'전체 트레이너'}));
-  trainers.forEach(t=>{const o=trs.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===pcSalTr)o.selected=true;});trs.onchange=e=>pcSalTr=e.target.value;
+  if(!_lockPcSal){
+    const trs=fb.appendChild(document.createElement('select'));trs.className='pcm-select';trs.style.cssText='width:130px;padding:9px 12px;';
+    trs.appendChild(Object.assign(document.createElement('option'),{value:'',textContent:'전체 트레이너'}));
+    trainers.forEach(t=>{const o=trs.appendChild(document.createElement('option'));o.value=t.id;o.textContent=t.name;if(t.id===pcSalTr)o.selected=true;});trs.onchange=e=>pcSalTr=e.target.value;
+  }
   fb.appendChild(Object.assign(document.createElement('button'),{className:'pc-tbtn pri',textContent:'조회'})).onclick=()=>renderPcContent();
   fb.appendChild(Object.assign(document.createElement('button'),{className:'pc-tbtn xl-btn',textContent:'⬇ 엑셀'})).onclick=()=>{salMode='sales';salStartDate=pcSalStart;salEndDate=pcSalEnd;salTrainer=pcSalTr;salSearch='';const r=computeSales();dlSalesCSV(r.rows,r.totalRevenue);};
   // 퀵버튼
@@ -7005,11 +7037,12 @@ function openPcRefund(mb, plan, parentBox, parentClose) {
 
 // 매출관리 환불내역 탭
 function renderPcRefundHist(ct, acts) {
+  const _refList=refunds.filter(refundVisibleFor);
   const fb=ct.appendChild(Object.assign(document.createElement('div'),{className:'pc-fbar'}));
-  fb.appendChild(Object.assign(document.createElement('span'),{textContent:'전체 환불/양도 '+refunds.length+'건'})).style.cssText='font-size:13px;color:#6b7494;flex:1;';
+  fb.appendChild(Object.assign(document.createElement('span'),{textContent:'전체 환불/양도 '+_refList.length+'건'})).style.cssText='font-size:13px;color:#6b7494;flex:1;';
   fb.appendChild(Object.assign(document.createElement('button'),{className:'pc-tbtn xl-btn',textContent:'⬇ 엑셀'})).onclick=()=>dlRefundXLSX();
 
-  if (!refunds.length) {
+  if (!_refList.length) {
     const emp = ct.appendChild(document.createElement('div'));
     emp.style.cssText = 'text-align:center;padding:60px;color:#2a2d45;font-size:13px;';
     emp.textContent = '환불/양도 내역이 없습니다.'; return;
@@ -7021,7 +7054,7 @@ function renderPcRefundHist(ct, acts) {
   const hr = thead.appendChild(document.createElement('tr'));
   makeSortThs(hr,['No','처리일','유형','회원','연락처','이용권','결제금액','사용','잔여','환불금액','메모',''],[null,'date','type','name','phone','plan','paid','used','remain','refund',null,null],pcRefSortCol,pcRefSortDir,(col,dir)=>{pcRefSortCol=col;pcRefSortDir=dir;renderPcContent();});
   const tbody = tbl.appendChild(document.createElement('tbody'));
-  const sortedRef=[...refunds].sort((a,b)=>{
+  const sortedRef=[..._refList].sort((a,b)=>{
     if(pcRefSortCol==='date'){const va=a.processedDate||'';const vb=b.processedDate||'';return pcRefSortDir*(va<vb?-1:va>vb?1:0);}
     if(pcRefSortCol==='type'){const va=a.type||'';const vb=b.type||'';return pcRefSortDir*(va<vb?-1:va>vb?1:0);}
     if(pcRefSortCol==='name'){const va=a.memberName||'';const vb=b.memberName||'';return pcRefSortDir*(va<vb?-1:va>vb?1:0);}
@@ -8554,7 +8587,9 @@ function openPcRecurringSchedule(){
   },{});
 }
 function openPcDayView(ds){
-  const daySlots=slots.filter(s=>s.date===ds).sort((a,b)=>a.time.localeCompare(b.time));
+  const _isAdmD=isAdminUser();
+  const _dayFilt=s=>s.date===ds&&(_isAdmD||!curUser||s.trainerId===curUser);
+  const daySlots=slots.filter(_dayFilt).sort((a,b)=>a.time.localeCompare(b.time));
   const dows=['일','월','화','수','목','금','토'];
   const dateObj=new Date(ds+'T00:00:00');
   const title=ds+' ('+dows[dateObj.getDay()]+') · '+daySlots.length+'개 일정';
@@ -8574,7 +8609,7 @@ function openPcDayView(ds){
 
     function renderList(){
       listWrap.innerHTML='';
-      const today=slots.filter(s=>s.date===ds).sort((a,b)=>a.time.localeCompare(b.time));
+      const today=slots.filter(_dayFilt).sort((a,b)=>a.time.localeCompare(b.time));
       if(!today.length){
         const empty=listWrap.appendChild(document.createElement('div'));
         empty.style.cssText='text-align:center;padding:32px;color:#3a3f58;font-size:14px;';
