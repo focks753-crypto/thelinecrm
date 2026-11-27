@@ -1829,7 +1829,7 @@ function openAddSheet(time){
     const mbsel=sheet.appendChild(el('select'));
     mbsel.appendChild(document.createElement('option')).textContent='-- 회원 없음 --';
     const getTid=()=>typeof tsel.value==='string'?tsel.value:curUser;
-    function fillMbs(tid){while(mbsel.options.length>1)mbsel.remove(1);members.filter(m=>m.trainerId===tid).forEach(m=>{const o=mbsel.appendChild(document.createElement('option'));o.value=m.id;o.textContent=m.name;});}
+    function fillMbs(tid){while(mbsel.options.length>1)mbsel.remove(1);members.filter(m=>m.trainerId===tid).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko')).forEach(m=>{const o=mbsel.appendChild(document.createElement('option'));o.value=m.id;o.textContent=m.name;});}
     fillMbs(getTid());
     if(isAdminUser()&&tsel.addEventListener){tsel.onchange=()=>{fillMbs(tsel.value);updateTypes();updatePlans();};}
     sheet.appendChild(mk('label','','일정 유형'));
@@ -8426,7 +8426,7 @@ function openPcAddSchedule(dateStr){
     const moF=box.appendChild(_f('메모 (선택)'));const moI=moF.appendChild(_inp('메모'));
     let tySel=null,selectedPlanId=null;
     function getTid(){return trS.value;}
-    function fillMbs(){const tid=getTid();mbS.innerHTML='';[{v:'',l:'-- 회원 없음 --'},...members.filter(m=>m.trainerId===tid).map(m=>({v:m.id,l:m.name}))].forEach(o=>{const op=document.createElement('option');op.value=o.v;op.textContent=o.l;mbS.appendChild(op);});}
+    function fillMbs(){const tid=getTid();mbS.innerHTML='';[{v:'',l:'-- 회원 없음 --'},...members.filter(m=>m.trainerId===tid).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko')).map(m=>({v:m.id,l:m.name}))].forEach(o=>{const op=document.createElement('option');op.value=o.v;op.textContent=o.l;mbS.appendChild(op);});}
     function updateTypes(){
       tyWrap.innerHTML='';
       const mbId=mbS.value;const mb=mbId?members.find(m=>m.id===mbId):null;
@@ -8519,7 +8519,7 @@ function openPcRecurringSchedule(){
     preview.style.cssText='margin-top:10px;font-size:12px;color:#818cf8;font-weight:600;min-height:18px;';
     let tySel=null,selectedPlanId=null;
     function getTid(){return trS.value;}
-    function fillMbs(){const tid=getTid();mbS.innerHTML='';[{v:'',l:'-- 회원 선택 --'},...members.filter(m=>m.trainerId===tid).map(m=>({v:m.id,l:m.name}))].forEach(o=>{const op=document.createElement('option');op.value=o.v;op.textContent=o.l;mbS.appendChild(op);});}
+    function fillMbs(){const tid=getTid();mbS.innerHTML='';[{v:'',l:'-- 회원 선택 --'},...members.filter(m=>m.trainerId===tid).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko')).map(m=>({v:m.id,l:m.name}))].forEach(o=>{const op=document.createElement('option');op.value=o.v;op.textContent=o.l;mbS.appendChild(op);});}
     function updateTypes(){
       tyWrap.innerHTML='';
       const mbId=mbS.value;const mb=mbId?members.find(m=>m.id===mbId):null;
