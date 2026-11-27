@@ -3403,7 +3403,10 @@ function renderSales(){
   const qrow=fil.appendChild(el('div','sal-quick-row'));
   function fmtD(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   function setQ(s,e){salStartDate=s;salEndDate=e;renderSales();}
-  [{l:'오늘',fn:()=>{const t=new Date();setQ(fmtD(t),fmtD(t));}},
+  function shiftMonthM(n){const b=new Date(salStartDate||new Date());const y=b.getFullYear(),m=b.getMonth()+n;setQ(fmtD(new Date(y,m,1)),fmtD(new Date(y,m+1,0)));}
+  [{l:'◀ 지난달',fn:()=>shiftMonthM(-1)},
+   {l:'다음달 ▶',fn:()=>shiftMonthM(1)},
+   {l:'오늘',fn:()=>{const t=new Date();setQ(fmtD(t),fmtD(t));}},
    {l:'이번주',fn:()=>{const t=new Date();const d=t.getDay()||7;const m=new Date(t);m.setDate(t.getDate()-d+1);const s=new Date(m);s.setDate(m.getDate()+6);setQ(fmtD(m),fmtD(s));}},
    {l:'이번달',fn:()=>{const t=new Date();setQ(fmtD(new Date(t.getFullYear(),t.getMonth(),1)),fmtD(new Date(t.getFullYear(),t.getMonth()+1,0)));}}
   ].forEach(({l,fn})=>{qrow.appendChild(mk('button','sal-qbtn',l)).onclick=fn;});
@@ -5819,11 +5822,13 @@ function renderPcSessions(ct,acts){
 
   // ── 퀵 버튼 ──
   const qb=ct.appendChild(Object.assign(document.createElement('div'),{}));qb.style.cssText='display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;';
-  [{l:'◀',fn:()=>shiftDay(-1),title:'하루 이전'},{l:'▶',fn:()=>shiftDay(1),title:'하루 다음'},
+  function shiftMonthS(n){const b=new Date(pcSalStart);const y=b.getFullYear(),m=b.getMonth()+n;setQuick(fmtD(new Date(y,m,1)),fmtD(new Date(y,m+1,0)));}
+  [{l:'◀ 지난달',fn:()=>shiftMonthS(-1),title:'이전 달 전체'},{l:'다음달 ▶',fn:()=>shiftMonthS(1),title:'다음 달 전체'},
+   {l:'◀',fn:()=>shiftDay(-1),title:'하루 이전'},{l:'▶',fn:()=>shiftDay(1),title:'하루 다음'},
    {l:'오늘',fn:()=>{const t=new Date();setQuick(fmtD(t),fmtD(t));}},
    {l:'이번주',fn:()=>{const t=new Date();const dow=t.getDay()||7;const mon=new Date(t);mon.setDate(t.getDate()-dow+1);const sun=new Date(mon);sun.setDate(mon.getDate()+6);setQuick(fmtD(mon),fmtD(sun));}},
    {l:'이번달',fn:()=>{const t=new Date();setQuick(fmtD(new Date(t.getFullYear(),t.getMonth(),1)),fmtD(new Date(t.getFullYear(),t.getMonth()+1,0)));}}
-  ].forEach(({l,fn,title},i)=>{const btn=qb.appendChild(document.createElement('button'));btn.className='pc-tbtn';btn.textContent=l;if(title)btn.title=title;btn.style.cssText='padding:8px '+(i<2?'12px':'16px')+';font-size:13px;font-weight:600;border-color:#818cf8;color:#818cf8;'+(i===1?'margin-right:8px;':'');btn.onclick=fn;});
+  ].forEach(({l,fn,title},i)=>{const btn=qb.appendChild(document.createElement('button'));btn.className='pc-tbtn';btn.textContent=l;if(title)btn.title=title;const _isDay=(l==='◀'||l==='▶');btn.style.cssText='padding:8px '+(_isDay?'12px':'16px')+';font-size:13px;font-weight:600;border-color:#818cf8;color:#818cf8;'+(l==='▶'?'margin-right:8px;':'');btn.onclick=fn;});
 
   // ── 데이터 필터링 (전체 유형 포함) ──
   const allTypes=['25분 수업','50분 수업','OT','상담','기타'];
@@ -5995,11 +6000,13 @@ function renderPcSales(ct,acts){
   function setQuick(s,e){pcSalStart=s;pcSalEnd=e;renderPcContent();}
   function fmtD(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   function shiftDay(n){const base=n<0?new Date(pcSalStart):new Date(pcSalEnd);base.setDate(base.getDate()+n);const ds=fmtD(base);setQuick(ds,ds);}
-  [{l:'◀',fn:()=>shiftDay(-1),title:'하루 이전'},{l:'▶',fn:()=>shiftDay(1),title:'하루 다음'},
+  function shiftMonth(n){const b=new Date(pcSalStart);const y=b.getFullYear(),m=b.getMonth()+n;setQuick(fmtD(new Date(y,m,1)),fmtD(new Date(y,m+1,0)));}
+  [{l:'◀ 지난달',fn:()=>shiftMonth(-1),title:'이전 달 전체'},{l:'다음달 ▶',fn:()=>shiftMonth(1),title:'다음 달 전체'},
+   {l:'◀',fn:()=>shiftDay(-1),title:'하루 이전'},{l:'▶',fn:()=>shiftDay(1),title:'하루 다음'},
    {l:'오늘',fn:()=>{const t=new Date();setQuick(fmtD(t),fmtD(t));}},
    {l:'이번주',fn:()=>{const t=new Date();const dow=t.getDay()||7;const mon=new Date(t);mon.setDate(t.getDate()-dow+1);const sun=new Date(mon);sun.setDate(mon.getDate()+6);setQuick(fmtD(mon),fmtD(sun));}},
    {l:'이번달',fn:()=>{const t=new Date();const s=new Date(t.getFullYear(),t.getMonth(),1);const e=new Date(t.getFullYear(),t.getMonth()+1,0);setQuick(fmtD(s),fmtD(e));}},
-  ].forEach(({l,fn,title},i)=>{const btn=qb.appendChild(document.createElement('button'));btn.className='pc-tbtn';btn.textContent=l;if(title)btn.title=title;btn.style.cssText='padding:8px '+(i<2?'12px':'16px')+';font-size:13px;font-weight:600;border-color:#818cf8;color:#818cf8;'+(i===1?'margin-right:8px;':'');btn.onclick=fn;});
+  ].forEach(({l,fn,title},i)=>{const btn=qb.appendChild(document.createElement('button'));btn.className='pc-tbtn';btn.textContent=l;if(title)btn.title=title;const _isDay=(l==='◀'||l==='▶');btn.style.cssText='padding:8px '+(_isDay?'12px':'16px')+';font-size:13px;font-weight:600;border-color:#818cf8;color:#818cf8;'+(l==='▶'?'margin-right:8px;':'');btn.onclick=fn;});
   const sd=new Date(pcSalStart),ed=new Date(pcSalEnd);ed.setHours(23,59,59);const rows=[];let total=0;
   members.forEach(mb=>{if(pcSalTr&&mb.trainerId!==pcSalTr)return;const tr2=trainers.find(t=>t.id===mb.trainerId);(mb.plans||[]).forEach(p=>{const multi=Array.isArray(p.payments)&&p.payments.length>1;planPayEvents(p).forEach(ev=>{const pd=ev.date?new Date(ev.date+'T12:00:00'):new Date(p.addedAt||0);if(pd<sd||pd>ed)return;const at=new Date(p.addedAt||0);rows.push({mb,p,tr2,method:ev.method,amount:ev.amount,ts:pd.getTime(),ds:pd.toLocaleDateString('ko-KR',{year:'2-digit',month:'2-digit',day:'2-digit'}),tm:multi?'':String(at.getHours()).padStart(2,'0')+':'+String(at.getMinutes()).padStart(2,'0')});total+=ev.amount||0;});});});
   const sd2=new Date(pcSalStart),ed2=new Date(pcSalEnd);ed2.setHours(23,59,59);
