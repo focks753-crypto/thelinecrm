@@ -944,7 +944,8 @@ function initFB(){
 <div class="pg" id="pg-bk"><div class="pad"></div></div>
 <div class="pg" id="pg-ana"><div class="pad"></div></div>
 <div class="pg" id="pg-grp"><div class="pad" style="padding-bottom:80px;"></div></div>
-  
+<div class="pg" id="pg-wlog"><div class="pad" style="padding-bottom:80px;"></div></div>
+
 <button class="fab" id="fab" onclick="reqLogin(()=>openAddSheet())">+</button>
   <div id="cal-cont"></div>
   <div id="sr"></div>
@@ -1134,6 +1135,7 @@ let codeVerified=false; // 매번 코드 입력 필요
 let curUser=ld('og10_cu',null);
 let weekOff=0;let calView='week';
 let groupClasses=ld('og10_gcl',[]);let grpSessMap={};let grpLoaded=false;let grpMonthOff=0;let grpV='month';let grpSelDate='';
+let workoutLogs=ld('og10_wlogc',[]);let wlogLoaded=false;let wlogSearch=''; // 운동일지
 let grpBillings=ld('og10_gbl',[]);
 let calScale=1.0; // 캘린더 확대/축소 레벨 (0.6~2.5)
 let selDay=(new Date().getDay()+6)%7;
@@ -4038,6 +4040,7 @@ const MOB_NAV = [
   {id:'sal', label:'매출관리'},
   {id:'bk', label:'예약관리'},
   {id:'grp', label:'그룹수업'},
+  {id:'wlog', label:'운동일지'},
   {id:'ana', label:'분석', adminOnly:true},
   {id:'adm', label:'센터설정'},
 ];
@@ -4114,6 +4117,9 @@ function switchMobPage(id){
   } else if(id==='grp'){
     const pg=document.getElementById('pg-grp');if(pg)pg.classList.add('show');
     const ct=document.getElementById('pg-grp').querySelector('.pad');ct.innerHTML='';renderMobGroupClass(ct);
+  } else if(id==='wlog'){
+    const pg=document.getElementById('pg-wlog');if(pg)pg.classList.add('show');
+    const ct=document.getElementById('pg-wlog').querySelector('.pad');ct.innerHTML='';renderMobWorkoutLog(ct);
   } else if(id==='ana'){
     const pg=document.getElementById('pg-ana');if(pg)pg.classList.add('show');
     const ct=document.getElementById('pg-ana').querySelector('.pad');ct.innerHTML='';renderMobAnalytics(ct);
@@ -4484,6 +4490,7 @@ const PC_NAV=[
   {id:'customers',label:'고객관리',icon:'',subs:[{id:'members',label:'고객 관리'},{id:'consult',label:'상담 관리'},{id:'consult_hist',label:'상담 내역'},{id:'noweek',label:'주간미수업'},{id:'nextweek',label:'차주미수업'}]},
   {id:'sales',label:'매출관리',icon:'',subs:[{id:'all',label:'매출내역'},{id:'bypkg',label:'상품별내역'},{id:'bypay',label:'결제수단별'},{id:'sessions',label:'세션로그'},{id:'refund',label:'환불내역'}]},
   {id:'groupclass',label:'그룹수업',icon:'',subs:[{id:'month',label:'월간 현황'},{id:'billing',label:'청구 관리'},{id:'config',label:'수업 설정'},{id:'members',label:'회원 현황'}]},
+  {id:'wlog',label:'운동일지',icon:''},
   {id:'settings',label:'센터설정',icon:'',subs:[{id:'staff',label:'직원관리'},{id:'pkg',label:'상품관리'},{id:'avail',label:'예약설정'}]},
   {id:'calendar',label:'캘린더',icon:''},
   {id:'bookings',label:'예약관리',icon:''},
@@ -4580,6 +4587,7 @@ function renderPcContent(){
   else if(pcV==='sales')renderPcSales(ct,acts);
   else if(pcV==='bookings')renderPcBookings(ct,acts);
   else if(pcV==='groupclass')renderPcGroupClass(ct);
+  else if(pcV==='wlog')renderPcWorkoutLog(ct,acts);
   else if(pcV==='analytics'){if(isAdminUser())renderPcAnalytics(ct,acts);else{ct.appendChild(Object.assign(document.createElement('div'),{className:'sal-empty',textContent:'관리자만 접근할 수 있습니다.'}));}}
   else if(pcV==='sms'){if(isAdminUser())renderPcSms(ct,acts);else{ct.appendChild(Object.assign(document.createElement('div'),{className:'sal-empty',textContent:'관리자만 접근할 수 있습니다.'}));}}
   else if(pcV==='settings')renderPcSettings(ct,acts);
@@ -7305,6 +7313,195 @@ async function svGrpSess(s){
     if(db){if(s.id)await db.collection('og10_gs').doc(s.id).set(s);else{const r=await db.collection('og10_gs').add(s);s.id=r.id;}}
     grpSessMap[s.classId+'_'+s.date]=s;
   }catch(e){alert('저장 실패');}
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 운동일지 (og10_wlog) — 1단계: CRM 작성 / 조회 / 수정
+//   데이터모델: {id,memberId,memberName,trainerId,date,summary,photos[],status,source,createdAt,updatedAt}
+//   status: 'draft'(AI작성·미확인) | 'confirmed'(트레이너 확인완료)
+//   source: 'manual'(CRM 직접작성) | 'ai'(굿노트→AI 자동전송, 3단계)
+// ═══════════════════════════════════════════════════════════════
+async function loadWlogData(force){
+  if(wlogLoaded&&!force)return;
+  try{
+    if(db){const snap=await db.collection('og10_wlog').get();workoutLogs=snap.docs.map(d=>({id:d.id,...d.data()}));sv('og10_wlogc',workoutLogs);}
+    wlogLoaded=true;
+  }catch(e){workoutLogs=ld('og10_wlogc',[]);wlogLoaded=true;}
+}
+async function svWlog(w){
+  const isNew=!w.id;w.updatedAt=Date.now();if(isNew&&!w.createdAt)w.createdAt=Date.now();
+  try{
+    if(db){const data=Object.assign({},w);delete data.id;
+      if(isNew){const r=await db.collection('og10_wlog').add(data);w.id=r.id;}
+      else await db.collection('og10_wlog').doc(w.id).set(data);
+    } else if(isNew)w.id='wl'+Date.now();
+    const i=workoutLogs.findIndex(x=>x.id===w.id);
+    if(i>=0)workoutLogs[i]=w;else workoutLogs.unshift(w);
+    sv('og10_wlogc',workoutLogs);
+  }catch(e){alert('운동일지 저장 실패: '+(e&&e.message||e));}
+  return w.id;
+}
+async function delWlog(id){
+  try{if(db)await db.collection('og10_wlog').doc(id).delete();}catch(e){}
+  workoutLogs=workoutLogs.filter(x=>x.id!==id);sv('og10_wlogc',workoutLogs);
+}
+function wlogVisible(w){const lk=lockedTr();if(!lk)return true;return w.trainerId===lk;}
+function wlogMemberOptions(){
+  const lk=lockedTr();let list=members.slice();
+  if(lk)list=list.filter(m=>m.trainerId===lk);
+  return list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko'));
+}
+function wlogTrName(id){const t=trainers.find(x=>x.id===id);return t?t.name:'';}
+function wlogFmtDate(ds){if(!ds)return '';const d=new Date((''+ds).slice(0,10)+'T00:00:00');if(isNaN(d))return ds;const wd=['일','월','화','수','목','금','토'][d.getDay()];return (d.getMonth()+1)+'월 '+d.getDate()+'일('+wd+')';}
+function _wlogLabel(t){const l=el('label','pcm-label');l.textContent=t;l.style.cssText='display:block;margin:14px 0 6px;font-size:12px;font-weight:600;color:var(--t2);';return l;}
+// 운동일지 카드 (PC/모바일 공용)
+function wlogCard(w,refresh){
+  const card=el('div');
+  card.style.cssText='border:1px solid var(--bd2);border-radius:12px;padding:14px 16px;margin-bottom:10px;background:var(--bg1);cursor:pointer;transition:border-color .15s;';
+  card.onmouseenter=()=>{card.style.borderColor='#818cf8';};
+  card.onmouseleave=()=>{card.style.borderColor='var(--bd2)';};
+  const top=card.appendChild(el('div'));top.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;';
+  const nm=top.appendChild(el('div'));nm.textContent=w.memberName||'(미배정)';nm.style.cssText='font-weight:700;font-size:15px;color:var(--t1);';
+  const dt=top.appendChild(el('div'));dt.textContent=wlogFmtDate(w.date);dt.style.cssText='font-size:12px;color:var(--t2);';
+  const trn=wlogTrName(w.trainerId);
+  const tr=top.appendChild(el('div'));tr.textContent=trn;tr.style.cssText='font-size:12px;color:var(--t3);margin-left:auto;';
+  const badge=top.appendChild(el('div'));
+  if(w.status==='confirmed'){badge.textContent='확인완료';badge.style.cssText='font-size:11px;font-weight:700;color:#3dc87a;background:rgba(61,200,122,.12);padding:2px 8px;border-radius:6px;';}
+  else{badge.textContent='AI작성·미확인';badge.style.cssText='font-size:11px;font-weight:700;color:#e09a3d;background:rgba(224,154,61,.12);padding:2px 8px;border-radius:6px;';}
+  const body=card.appendChild(el('div'));
+  const txt=(w.summary||'').trim();
+  body.textContent=txt.length>120?txt.slice(0,120)+'…':(txt||'(내용 없음)');
+  body.style.cssText='font-size:13px;color:var(--t2);line-height:1.5;white-space:pre-wrap;max-height:62px;overflow:hidden;';
+  if(w.photos&&w.photos.length){const p=card.appendChild(el('div'));p.textContent='📷 사진 '+w.photos.length+'장';p.style.cssText='font-size:11px;color:var(--t3);margin-top:6px;';}
+  card.onclick=()=>openWlogDetail(w,refresh);
+  return card;
+}
+// 새 운동일지 작성 (PC/모바일 공용 — pcModal은 모바일에서 바텀시트로 표시됨)
+function openWlogCreate(presetMemberId,refresh){
+  const opts=wlogMemberOptions();
+  if(!opts.length){alert('담당 회원이 없습니다. 먼저 회원을 등록하세요.');return;}
+  pcModal((box,close)=>{
+    const h=box.appendChild(el('div'));h.textContent='새 운동일지';h.style.cssText='font-size:18px;font-weight:700;margin-bottom:10px;color:var(--t1);';
+    box.appendChild(_wlogLabel('회원'));
+    const msel=box.appendChild(el('select','pcm-select'));
+    opts.forEach(m=>{const o=el('option');o.value=m.id;o.textContent=m.name;msel.appendChild(o);});
+    if(presetMemberId)msel.value=presetMemberId;
+    box.appendChild(_wlogLabel('수업 날짜'));
+    const dinp=box.appendChild(el('input','pcm-input'));dinp.type='date';dinp.value=todayStr();
+    box.appendChild(_wlogLabel('운동일지 내용'));
+    const ta=box.appendChild(el('textarea','pcm-input'));ta.style.cssText='min-height:160px;resize:vertical;line-height:1.5;';ta.placeholder='오늘 수업 내용, 운동 종목, 세트·강도, 특이사항 등';
+    const btn=box.appendChild(el('button'));btn.textContent='저장';btn.style.cssText='margin-top:18px;width:100%;padding:13px;border:none;border-radius:10px;background:#818cf8;color:#fff;font-size:15px;font-weight:700;cursor:pointer;';
+    btn.onclick=async()=>{
+      const m=members.find(x=>x.id===msel.value);
+      if(!m){alert('회원을 선택하세요');return;}
+      if(!ta.value.trim()){alert('내용을 입력하세요');return;}
+      btn.disabled=true;btn.textContent='저장 중...';
+      await svWlog({memberId:m.id,memberName:m.name||'',trainerId:m.trainerId||lockedTr()||'',date:dinp.value||todayStr(),summary:ta.value.trim(),photos:[],status:'confirmed',source:'manual'});
+      close();if(refresh)refresh();
+    };
+  });
+}
+// 운동일지 상세 / 수정 (PC/모바일 공용)
+function openWlogDetail(w,refresh){
+  const canEdit=(!lockedTr())||w.trainerId===lockedTr();
+  pcModal((box,close)=>{
+    const h=box.appendChild(el('div'));h.textContent='운동일지';h.style.cssText='font-size:18px;font-weight:700;margin-bottom:4px;color:var(--t1);';
+    const sub=box.appendChild(el('div'));sub.textContent=wlogFmtDate(w.date)+(wlogTrName(w.trainerId)?' · '+wlogTrName(w.trainerId):'')+(w.source==='ai'?' · AI 작성':'');sub.style.cssText='font-size:12px;color:var(--t3);margin-bottom:10px;';
+    box.appendChild(_wlogLabel('회원'));
+    const opts=wlogMemberOptions();
+    const msel=box.appendChild(el('select','pcm-select'));
+    const none=el('option');none.value='';none.textContent='(미배정)';msel.appendChild(none);
+    opts.forEach(m=>{const o=el('option');o.value=m.id;o.textContent=m.name;msel.appendChild(o);});
+    msel.value=w.memberId||'';if(!canEdit)msel.disabled=true;
+    box.appendChild(_wlogLabel('수업 날짜'));
+    const dinp=box.appendChild(el('input','pcm-input'));dinp.type='date';dinp.value=(w.date||'').slice(0,10);if(!canEdit)dinp.disabled=true;
+    if(w.photos&&w.photos.length){
+      box.appendChild(_wlogLabel('사진'));
+      const pw=box.appendChild(el('div'));pw.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
+      w.photos.forEach(u=>{const a=el('a');a.href=u;a.target='_blank';a.rel='noopener';const im=el('img');im.src=u;im.loading='lazy';im.style.cssText='width:80px;height:80px;object-fit:cover;border-radius:8px;border:1px solid var(--bd2);';a.appendChild(im);pw.appendChild(a);});
+    }
+    box.appendChild(_wlogLabel('운동일지 내용'));
+    const ta=box.appendChild(el('textarea','pcm-input'));ta.style.cssText='min-height:200px;resize:vertical;line-height:1.5;';ta.value=w.summary||'';if(!canEdit)ta.readOnly=true;
+    if(canEdit){
+      const row=box.appendChild(el('div'));row.style.cssText='display:flex;gap:8px;margin-top:18px;';
+      const save=row.appendChild(el('button'));save.textContent=w.status==='confirmed'?'저장':'저장 & 확인완료';
+      save.style.cssText='flex:1;padding:13px;border:none;border-radius:10px;background:#818cf8;color:#fff;font-size:15px;font-weight:700;cursor:pointer;';
+      save.onclick=async()=>{
+        if(!ta.value.trim()){alert('내용을 입력하세요');return;}
+        save.disabled=true;save.textContent='저장 중...';
+        w.summary=ta.value.trim();w.date=dinp.value||w.date;
+        const nm=msel.value;const mm=members.find(x=>x.id===nm);
+        w.memberId=nm;w.memberName=mm?(mm.name||''):'';if(mm&&mm.trainerId)w.trainerId=mm.trainerId;
+        w.status='confirmed';
+        await svWlog(w);close();if(refresh)refresh();
+      };
+      const del=row.appendChild(el('button'));del.textContent='삭제';
+      del.style.cssText='padding:13px 18px;border:1px solid #e04d4d;border-radius:10px;background:transparent;color:#e04d4d;font-size:14px;font-weight:700;cursor:pointer;';
+      del.onclick=async()=>{if(!confirm('이 운동일지를 삭제할까요?'))return;await delWlog(w.id);close();if(refresh)refresh();};
+    }else{
+      const note=box.appendChild(el('div'));note.textContent='담당 트레이너만 수정할 수 있습니다.';note.style.cssText='margin-top:16px;font-size:12px;color:var(--t3);text-align:center;';
+    }
+  });
+}
+// PC 운동일지 화면
+function renderPcWorkoutLog(ct,acts){
+  if(!wlogLoaded){
+    ct.appendChild(Object.assign(el('div','sal-empty'),{textContent:'로딩 중...'}));
+    loadWlogData().then(()=>{if(pcV==='wlog')renderPcContent();});
+    return;
+  }
+  if(acts){
+    const wrap=acts.appendChild(el('div'));wrap.style.cssText='display:flex;gap:8px;align-items:center;';
+    const search=wrap.appendChild(el('input'));search.type='text';search.placeholder='회원 이름 검색';search.value=wlogSearch;
+    search.style.cssText='padding:8px 12px;border:1px solid var(--bd2);border-radius:8px;background:var(--bg2);color:var(--t1);font-size:13px;width:150px;';
+    const addBtn=wrap.appendChild(el('button'));addBtn.textContent='+ 새 운동일지';
+    addBtn.style.cssText='padding:8px 16px;border:none;border-radius:8px;background:#818cf8;color:#fff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;';
+    addBtn.onclick=()=>openWlogCreate(null,fillList);
+    search.oninput=()=>{wlogSearch=search.value;fillList();};
+  }
+  const container=ct.appendChild(el('div'));container.style.cssText='padding:16px 24px;max-width:860px;';
+  const listEl=container.appendChild(el('div'));
+  function fillList(){
+    listEl.innerHTML='';
+    let list=workoutLogs.filter(wlogVisible);
+    const q=(wlogSearch||'').trim();
+    if(q)list=list.filter(w=>(w.memberName||'').includes(q));
+    if(!list.length){listEl.appendChild(Object.assign(el('div','sal-empty'),{textContent:'운동일지가 없습니다. 우측 상단 "+ 새 운동일지"로 작성해보세요.'}));return;}
+    const unmatched=list.filter(w=>!w.memberId).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    const matched=list.filter(w=>w.memberId).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||((b.createdAt||0)-(a.createdAt||0)));
+    if(unmatched.length){
+      const hh=listEl.appendChild(el('div'));hh.textContent='⚠ 미배정 ('+unmatched.length+')';hh.style.cssText='font-size:12px;font-weight:700;color:#e09a3d;margin:2px 0 8px;';
+      unmatched.forEach(w=>listEl.appendChild(wlogCard(w,fillList)));
+      const h2=listEl.appendChild(el('div'));h2.textContent='운동일지';h2.style.cssText='font-size:12px;font-weight:700;color:var(--t3);margin:18px 0 8px;';
+    }
+    matched.forEach(w=>listEl.appendChild(wlogCard(w,fillList)));
+  }
+  fillList();
+}
+// 모바일 운동일지 화면
+function renderMobWorkoutLog(ct){
+  const rerender=()=>{const pg=document.getElementById('pg-wlog');const c=pg&&pg.querySelector('.pad');if(c){c.innerHTML='';renderMobWorkoutLog(c);}};
+  if(!wlogLoaded){
+    ct.appendChild(Object.assign(el('div','sal-empty'),{textContent:'로딩 중...'}));
+    loadWlogData().then(rerender);
+    return;
+  }
+  const hd=ct.appendChild(el('div'));hd.style.cssText='display:flex;gap:8px;align-items:center;margin-bottom:12px;';
+  const search=hd.appendChild(el('input'));search.type='text';search.placeholder='회원 검색';search.value=wlogSearch;
+  search.style.cssText='flex:1;padding:10px 12px;border:1px solid var(--bd2);border-radius:10px;background:var(--bg2);color:var(--t1);font-size:14px;';
+  const add=hd.appendChild(el('button'));add.textContent='+ 작성';add.style.cssText='padding:10px 14px;border:none;border-radius:10px;background:#818cf8;color:#fff;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;';
+  add.onclick=()=>openWlogCreate(null,rerender);
+  const listEl=ct.appendChild(el('div'));
+  function fill(){
+    listEl.innerHTML='';
+    let list=workoutLogs.filter(wlogVisible);
+    const q=(wlogSearch||'').trim();if(q)list=list.filter(w=>(w.memberName||'').includes(q));
+    list.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||((b.createdAt||0)-(a.createdAt||0)));
+    if(!list.length){listEl.appendChild(Object.assign(el('div','sal-empty'),{textContent:'운동일지가 없습니다.'}));return;}
+    list.forEach(w=>listEl.appendChild(wlogCard(w,rerender)));
+  }
+  search.oninput=()=>{wlogSearch=search.value;fill();};
+  fill();
 }
 
 // PC 그룹수업
